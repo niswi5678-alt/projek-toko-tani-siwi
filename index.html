@@ -1,175 +1,129 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🌱 Siwi Jaya POS</title>
-  <link rel="stylesheet" href="css/style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toko Pertanian - Sistem Akuntansi</title>
+    <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
 
-  <!-- ==================== LAYAR LOGIN ==================== -->
-  <div id="login-screen" class="login-container">
-    <div class="card" style="max-width: 400px; margin: 100px auto; text-align: center;">
-      <div class="brand-icon" style="font-size: 3rem; margin-bottom: 1rem;">🌱</div>
-      <h2>Siwi Jaya POS</h2>
-      <p class="muted" style="margin-bottom: 2rem;">Silakan masuk ke sistem</p>
-      
-      <div class="form-group" style="margin-bottom: 1rem; text-align: left;">
-        <label>Email</label>
-        <input type="email" id="login-email" placeholder="admin@siwijaya.com">
-      </div>
-      <div class="form-group" style="margin-bottom: 1.5rem; text-align: left;">
-        <label>Password</label>
-        <input type="password" id="login-password" placeholder="******">
-      </div>
-      <button class="btn btn-primary" style="width: 100%;" id="btn-login">Masuk Sistem</button>
-    </div>
-  </div>
+<!-- =========================================================
+     LOGIN PAGE (tampil jika belum login)
+     ========================================================= -->
+<div id="loginPage" class="login-page hidden">
+    <div class="login-card">
+        <div class="login-logo">🌾</div>
+        <h1>Toko Pertanian</h1>
+        <p class="subtitle">Sistem Akuntansi & Manajemen Toko</p>
 
-  <!-- ==================== LAYAR KASIR (FULL SCREEN) ==================== -->
-  <div id="kasir-screen" class="kasir-layout" style="display: none;">
-    <div style="flex: 1; display: flex; flex-direction: column;">
-      <div style="padding: 1rem; background: #fff; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-        <h2 style="color: var(--primary);">🌱 Kasir Siwi Jaya</h2>
-        <div>
-          <span id="kasir-nama-user" style="font-weight: bold; margin-right: 1rem;"></span>
-          <button class="btn btn-secondary" onclick="logout()">Logout</button>
-        </div>
-      </div>
-      <div class="kasir-produk-grid" id="kasir-produk-list"></div>
-    </div>
+        <div class="error-msg" id="errorMsg"></div>
 
-    <div class="kasir-cart">
-      <div style="padding: 1rem; border-bottom: 1px solid var(--border); background: var(--surface-2);">
-        <h3>🛒 Keranjang</h3>
-      </div>
-      <div class="cart-items" id="kasir-cart-list"></div>
-      <div class="cart-total-box">
-        <div style="display: flex; justify-content: space-between; margin-bottom: .5rem;">
-          <span>Subtotal</span><strong id="kasir-subtotal">Rp 0</strong>
-        </div>
-        <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
-          <span>Total Tagihan</span><strong id="kasir-total" style="color: var(--primary); font-size: 1.2rem;">Rp 0</strong>
-        </div>
-        <button class="btn btn-primary" style="width: 100%;" id="btn-kasir-bayar">💳 Bayar & Cetak Struk</button>
-      </div>
+        <form id="loginForm">
+            <div class="form-group">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control" id="email"
+                       placeholder="admin@toko.com" required autocomplete="email">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" class="form-control" id="password"
+                       placeholder="••••••••" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn btn-primary btn-login" id="loginBtn">
+                Masuk
+            </button>
+        </form>
     </div>
-  </div>
+</div>
 
-  <!-- ==================== LAYAR ADMIN (DENGAN SIDEBAR) ==================== -->
-  <div id="admin-screen" class="app" style="display: none;">
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-icon">🌱</span>
-        <div><h1>Siwi Jaya</h1><small>Admin Panel</small></div>
-      </div>
-      <nav>
-        <a href="#dashboard" data-nav="dashboard" class="nav-item active"><span class="nav-icon">📊</span> Dashboard</a>
-        <a href="#produk" data-nav="produk" class="nav-item"><span class="nav-icon">📦</span> Produk</a>
-        <a href="#pelanggan" data-nav="pelanggan" class="nav-item"><span class="nav-icon">👥</span> Pelanggan</a>
-        <a href="#supplier" data-nav="supplier" class="nav-item"><span class="nav-icon">🏭</span> Supplier</a>
-        <a href="#jurnal" data-nav="jurnal" class="nav-item"><span class="nav-icon">📔</span> Buku Kas</a>
-        <a href="#laporan" data-nav="laporan" class="nav-item"><span class="nav-icon">📈</span> Laporan</a>
-      </nav>
-      <div class="sidebar-footer">
-        <span id="admin-nama-user" style="display:block; margin-bottom: 1rem;"></span>
-        <button class="btn btn-secondary" style="width: 100%; font-size: .8rem;" onclick="logout()">Logout</button>
-      </div>
+<!-- =========================================================
+     APP LAYOUT (tampil jika sudah login)
+     ========================================================= -->
+<div id="appLayout" class="app-layout hidden">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="logo">🌾</div>
+            <div>
+                <h1>Toko Pertanian</h1>
+                <p>Accounting System</p>
+            </div>
+        </div>
+        <nav class="nav-section">
+            <div class="nav-section-title">Utama</div>
+            <a href="#" class="nav-item active" data-page="dashboard">
+                <span class="icon">📊</span> Dashboard
+            </a>
+        </nav>
+        <nav class="nav-section">
+            <div class="nav-section-title">Master Data</div>
+            <a href="#" class="nav-item" data-page="products"><span class="icon">📦</span> Produk</a>
+            <a href="#" class="nav-item" data-page="suppliers"><span class="icon">🏭</span> Supplier</a>
+            <a href="#" class="nav-item" data-page="customers"><span class="icon">👥</span> Pelanggan</a>
+        </nav>
+        <nav class="nav-section">
+            <div class="nav-section-title">Transaksi</div>
+            <a href="#" class="nav-item" data-page="purchases"><span class="icon">🛒</span> Pembelian</a>
+            <a href="#" class="nav-item" data-page="sales"><span class="icon">💰</span> Penjualan</a>
+            <a href="#" class="nav-item" data-page="expenses"><span class="icon">💸</span> Pengeluaran</a>
+        </nav>
+        <nav class="nav-section">
+            <div class="nav-section-title">Akuntansi</div>
+            <a href="#" class="nav-item" data-page="journal"><span class="icon">📒</span> Jurnal Umum</a>
+            <a href="#" class="nav-item" data-page="reports"><span class="icon">📈</span> Laporan</a>
+        </nav>
+        <nav class="nav-section">
+            <div class="nav-section-title">Sistem</div>
+            <a href="#" class="nav-item" id="logoutBtn"><span class="icon">🚪</span> Logout</a>
+        </nav>
     </aside>
 
-    <main class="main">
-      <header class="topbar">
-        <div><h2 id="page-title">Dashboard</h2><p class="muted" id="today-label"></p></div>
-      </header>
-
-      <!-- SECTIONS (Dashboard, Produk, dll) -->
-      <section data-section="dashboard" class="page-section">
-        <div class="stats-grid">
-          <div class="stat-card stat-primary"><div class="stat-icon">💰</div><div><span class="stat-label">Saldo Kas</span><h3 id="stat-saldo">Rp 0</h3></div></div>
-          <div class="stat-card"><div class="stat-icon">📦</div><div><span class="stat-label">Total Produk</span><h3 id="stat-produk">0</h3></div></div>
-          <div class="stat-card stat-warn"><div class="stat-icon">⚠️</div><div><span class="stat-label">Stok Menipis</span><h3 id="stat-menipis">0</h3></div></div>
-          <div class="stat-card stat-success"><div class="stat-icon">📈</div><div><span class="stat-label">Transaksi Hari Ini</span><h3 id="stat-hari-ini">Rp 0</h3></div></div>
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        <div class="topbar">
+            <h2 id="pageTitle">Dashboard</h2>
+            <div class="user-badge">
+                <div class="avatar" id="avatarInitial">A</div>
+                <div>
+                    <div style="font-weight:600; font-size:13px;" id="userName">Admin</div>
+                    <div style="font-size:11px; color:var(--text-muted);" id="userEmail">admin@toko.com</div>
+                </div>
+            </div>
         </div>
-        <div class="content-grid">
-          <div class="card"><div class="card-header"><h3>⚠️ Peringatan Stok</h3></div><div id="warning-list" class="list"></div></div>
-          <div class="card"><div class="card-header"><h3>🧾 Transaksi Terbaru</h3></div><div id="recent-trx" class="list"></div></div>
-        </div>
-      </section>
 
-      <section data-section="produk" class="page-section" hidden>
-        <div class="card">
-          <div class="card-header"><h3>➕ Tambah / Edit Produk</h3></div>
-          <form id="form-produk" class="form-grid">
-            <input type="hidden" id="produk-id">
-            <div class="form-group"><label>Barcode</label><input type="text" id="produk-barcode"></div>
-            <div class="form-group"><label>Nama</label><input type="text" id="produk-nama" required></div>
-            <div class="form-group"><label>Kategori</label><select id="produk-kategori"><option>Pupuk</option><option>Benih</option><option>Pestisida</option><option>Alat</option><option>Umum</option></select></div>
-            <div class="form-group"><label>Satuan</label><input type="text" id="produk-satuan" value="pcs" required></div>
-            <div class="form-group"><label>Harga Beli</label><input type="number" id="produk-beli" value="0" required></div>
-            <div class="form-group"><label>Harga Jual</label><input type="number" id="produk-jual" value="0" required></div>
-            <div class="form-group"><label>Stok</label><input type="number" id="produk-stok" value="0" required></div>
-            <div class="form-group"><label>Stok Min</label><input type="number" id="produk-min" value="5" required></div>
-            <div class="form-group form-action"><button type="submit" class="btn btn-primary">💾 Simpan</button></div>
-          </form>
-        </div>
-        <div class="card">
-          <div class="card-header"><h3>📋 Daftar Produk</h3></div>
-          <div class="table-wrap">
-            <table><thead><tr><th>Nama</th><th>Kategori</th><th>H. Beli</th><th>H. Jual</th><th>Stok</th><th>Aksi</th></tr></thead><tbody id="tbody-produk"></tbody></table>
-          </div>
-        </div>
-      </section>
-
-      <section data-section="pelanggan" class="page-section" hidden>
-         <div class="card">
-           <div class="card-header"><h3>👥 Pelanggan</h3></div>
-           <form id="form-pelanggan" class="form-grid">
-             <div class="form-group"><label>Nama</label><input type="text" id="pelanggan-nama" required></div>
-             <div class="form-group"><label>Telepon</label><input type="text" id="pelanggan-telepon"></div>
-             <div class="form-group"><label>Alamat</label><input type="text" id="pelanggan-alamat"></div>
-             <div class="form-group form-action"><button type="submit" class="btn btn-primary">💾 Simpan</button></div>
-           </form>
-         </div>
-         <div class="card"><div class="table-wrap"><table><thead><tr><th>Nama</th><th>Telepon</th><th>Alamat</th></tr></thead><tbody id="tbody-pelanggan"></tbody></table></div></div>
-      </section>
-
-      <section data-section="supplier" class="page-section" hidden>
-         <div class="card">
-           <div class="card-header"><h3>🏭 Supplier</h3></div>
-           <form id="form-supplier" class="form-grid">
-             <div class="form-group"><label>Nama</label><input type="text" id="supplier-nama" required></div>
-             <div class="form-group"><label>Kontak</label><input type="text" id="supplier-kontak"></div>
-             <div class="form-group"><label>Alamat</label><input type="text" id="supplier-alamat"></div>
-             <div class="form-group form-action"><button type="submit" class="btn btn-primary">💾 Simpan</button></div>
-           </form>
-         </div>
-         <div class="card"><div class="table-wrap"><table><thead><tr><th>Nama</th><th>Kontak</th><th>Alamat</th></tr></thead><tbody id="tbody-supplier"></tbody></table></div></div>
-      </section>
-
-      <section data-section="jurnal" class="page-section" hidden>
-        <div class="stats-grid"><div class="stat-card stat-primary" style="grid-column: 1 / -1;"><div class="stat-icon">💰</div><div><span class="stat-label">Saldo Kas Terkini</span><h3 id="jurnal-saldo">Rp 0</h3></div></div></div>
-        <div class="card"><div class="card-header"><h3>📜 Mutasi Kas</h3></div><div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>No. Ref</th><th>Keterangan</th><th>Tipe</th><th>Jumlah</th><th>Saldo</th></tr></thead><tbody id="tbody-jurnal"></tbody></table></div></div>
-      </section>
-
-      <section data-section="laporan" class="page-section" hidden>
-        <div class="card">
-          <div class="card-header"><h3>📈 Laporan Penjualan</h3></div>
-          <div class="form-grid">
-            <div class="form-group"><label>Dari Tanggal</label><input type="date" id="lap-dari"></div>
-            <div class="form-group"><label>Sampai Tanggal</label><input type="date" id="lap-sampai"></div>
-            <div class="form-group form-action"><button class="btn btn-primary" onclick="loadLaporan()">🔍 Tampilkan</button></div>
-          </div>
-          <div class="stats-grid" style="margin-top:1rem;">
-            <div class="stat-card"><div><span class="stat-label">Total Omset</span><h3 id="lap-omset">Rp 0</h3></div></div>
-            <div class="stat-card"><div><span class="stat-label">Total Transaksi</span><h3 id="lap-trx">0</h3></div></div>
-            <div class="stat-card"><div><span class="stat-label">Total Diskon</span><h3 id="lap-diskon">Rp 0</h3></div></div>
-          </div>
-        </div>
-      </section>
+        <!-- Container halaman dinamis -->
+        <div id="pageContent"></div>
     </main>
-  </div>
+</div>
 
-  <script type="module" src="js/app.js"></script>
+<!-- =========================================================
+     MODAL GENERIC (dipakai semua halaman)
+     ========================================================= -->
+<div class="modal-overlay" id="modal">
+    <div class="modal" id="modalBox">
+        <div class="modal-header">
+            <h3 class="modal-title" id="modalTitle">Modal</h3>
+            <button class="modal-close" onclick="closeModal()">×</button>
+        </div>
+        <form id="modalForm">
+            <div class="modal-body" id="modalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Batal</button>
+                <button type="submit" class="btn btn-primary" id="modalSaveBtn">Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- =========================================================
+     SCRIPTS
+     ========================================================= -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/app.js"></script>
 </body>
 </html>
