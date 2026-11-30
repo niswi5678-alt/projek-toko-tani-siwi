@@ -1,104 +1,281 @@
--- ============================================
--- 1. TABEL PROFILES (Terhubung ke Supabase Auth)
--- ============================================
-CREATE TABLE IF NOT EXISTS profiles (
-    id UUID REFERENCES auth.users ON DELETE CASCADE PRIMARY KEY,
-    email TEXT,
-    nama_lengkap TEXT,
-    role TEXT CHECK (role IN ('admin', 'kasir'))
-);
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public profiles are viewable by everyone." ON profiles FOR SELECT USING (true);
+-- =========================================================
+-- 🌾 TOKO PERTANIAN ACCOUNTING SYSTEM
+-- Setup Lengkap untuk Supabase (PostgreSQL)
+-- Jalankan SEKALI di Supabase SQL Editor
+-- =========================================================
+-- FIX: CLEANUP menggunakan DO block untuk cek keberadaan tabel
+--      sebelum DROP TRIGGER, sehingga tidak error saat tabel
+--      belum ada / sudah terhapus.
+-- =========================================================
 
--- Trigger: Otomatis buat profil saat user baru didaftarkan
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS trigger AS $$
+-- =========================================================
+-- 1. CLEANUP (AMAN dari error "does not exist")
+-- =========================================================
+
+-- 1.1 Drop trigger hanya jika tabel stock_mutations ada
+DO $$
 BEGIN
-  INSERT INTO public.profiles (id, email, nama_lengkap, role)
-  VALUES (
-    new.id, new.email, 
-    new.raw_user_meta_data->>'nama_lengkap',
-    COALESCE(new.raw_user_meta_data->>'role', 'kasir')
-  );
-  RETURN new;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+    IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'stock_mutations'
+    ) THEN
+        DROP TRIGGER IF EXISTS trg_update_stock ON public.stock_mutations;
+    END IF;
+END $$;
 
-CREATE OR REPLACE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
+-- 1.2 Drop function (IF EXISTS aman)
+DROP FUNCTION IF EXISTS public.update_product_stock() CASCADE;
 
--- ============================================
--- 2. TABEL MASTER (Pelanggan, Supplier, Produk)
--- ============================================
-CREATE TABLE IF NOT EXISTS pelanggan (
-    id BIGSERIAL PRIMARY KEY, nama TEXT NOT NULL, telepon TEXT, alamat TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
-);
+-- 1.3 Drop semua tabel (urutan dari anak ke induk, IF EXISTS + CASCADE)
+DROP TABLE IF EXISTS public.journal_lines CASCADE;
+DROP TABLE IF EXISTS public.journal_entries CASCADE;
+DROP TABLE IF EXISTS public.expenses CASCADE;
+DROP TABLE IF EXISTS public.payments CASCADE;
+DROP TABLE IF EXISTS public.sale_items CASCADE;
+DROP TABLE IF EXISTS public.purchase_items CASCADE;
+DROP TABLE IF EXISTS public.stock_mutations CASCADE;
+DROP TABLE IF EXISTS public.sales CASCADE;
+DROP TABLE IF EXISTS public.purchases CASCADE;
+DROP TABLE IF EXISTS public.products CASCADE;
+DROP TABLE IF EXISTS public.customers CASCADE;
+DROP TABLE IF EXISTS public.suppliers CASCADE;
+DROP TABLE IF EXISTS public.accounts CASCADE;
+DROP TABLE IF EXISTS public.users CASCADE;
 
-CREATE TABLE IF NOT EXISTS suppliers (
-    id BIGSERIAL PRIMARY KEY, nama TEXT NOT NULL, kontak TEXT, alamat TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
-);
+-- =========================================================
+-- 2. CREATE TABLES
+-- =========================================================
 
-CREATE TABLE IF NOT EXISTS produk (
-    id BIGSERIAL PRIMARY KEY, barcode TEXT UNIQUE, nama TEXT NOT NULL, kategori TEXT DEFAULT 'Umum', satuan TEXT DEFAULT 'pcs',
-    harga_beli NUMERIC(12,2) DEFAULT 0, harga_jual NUMERIC(12,2) DEFAULT 0, stok INT DEFAULT 0, stok_minimum INT DEFAULT 5, created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- ============================================
--- 3. TABEL TRANSAKSI (Header, Detail, Pembayaran)
--- ============================================
-CREATE TABLE IF NOT EXISTS transaksi (
-    id BIGSERIAL PRIMARY KEY, no_ref TEXT UNIQUE NOT NULL, tanggal DATE NOT NULL DEFAULT CURRENT_DATE,
-    tipe TEXT NOT NULL CHECK (tipe IN ('penjualan', 'pembelian', 'opname')),
-    subtotal NUMERIC(12,2) DEFAULT 0, diskon NUMERIC(12,2) DEFAULT 0, pajak NUMERIC(12,2) DEFAULT 0, total NUMERIC(12,2) DEFAULT 0,
-    keterangan TEXT, pelanggan_id BIGINT REFERENCES pelanggan(id) ON DELETE SET NULL, supplier_id BIGINT REFERENCES suppliers(id) ON DELETE SET NULL,
+CREATE TABLE public.users (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    email TEXT UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','manager','staff')),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS transaksi_detail (
-    id BIGSERIAL PRIMARY KEY, transaksi_id BIGINT REFERENCES transaksi(id) ON DELETE CASCADE,
-    produk_id BIGINT REFERENCES produk(id) ON DELETE RESTRICT, qty INT NOT NULL, harga NUMERIC(12,2) NOT NULL, subtotal NUMERIC(12,2) NOT NULL
+CREATE TABLE public.accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('asset','liability','equity','revenue','expense')),
+    normal_balance TEXT NOT NULL CHECK (normal_balance IN ('debit','credit')),
+    parent_id UUID REFERENCES public.accounts(id) ON DELETE SET NULL,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS pembayaran (
-    id BIGSERIAL PRIMARY KEY, transaksi_id BIGINT REFERENCES transaksi(id) ON DELETE CASCADE,
-    metode TEXT NOT NULL CHECK (metode IN ('tunai', 'qris', 'transfer')), jumlah_bayar NUMERIC(12,2) NOT NULL, kembalian NUMERIC(12,2) DEFAULT 0, created_at TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE public.suppliers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    phone TEXT,
+    address TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
--- 4. TABEL JURNAL (Buku Kas)
--- ============================================
-CREATE TABLE IF NOT EXISTS jurnal (
-    id BIGSERIAL PRIMARY KEY, tanggal DATE NOT NULL DEFAULT CURRENT_DATE, no_ref TEXT, keterangan TEXT,
-    tipe TEXT NOT NULL CHECK (tipe IN ('masuk', 'keluar')), jumlah NUMERIC(12,2) NOT NULL, saldo NUMERIC(12,2) NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW()
+CREATE TABLE public.customers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    phone TEXT,
+    address TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
--- 5. SEED DATA (Data Awal)
--- ============================================
-INSERT INTO pelanggan (nama, telepon) VALUES ('Umum', '-');
-INSERT INTO suppliers (nama, kontak) VALUES ('CV Tani Makmur', '0812-1111');
-INSERT INTO produk (barcode, nama, kategori, satuan, harga_beli, harga_jual, stok, stok_minimum) VALUES
-('8991234567890', 'Pupuk Urea 50kg', 'Pupuk', 'karung', 85000, 100000, 20, 5),
-('8991234567891', 'Pupuk NPK 25kg', 'Pupuk', 'karung', 55000, 65000, 3, 5),
-('8991234567892', 'Benih Padi IR64', 'Benih', 'kg', 12000, 18000, 15, 10);
-INSERT INTO jurnal (tanggal, no_ref, keterangan, tipe, jumlah, saldo) VALUES (CURRENT_DATE, 'SALDO-AWAL', 'Saldo Awal Kas (Modal)', 'masuk', 5000000, 5000000);
+CREATE TABLE public.products (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sku TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    category TEXT,
+    unit TEXT NOT NULL DEFAULT 'pcs',
+    buy_price NUMERIC(15,2) NOT NULL DEFAULT 0,
+    sell_price NUMERIC(15,2) NOT NULL DEFAULT 0,
+    stock NUMERIC(15,2) NOT NULL DEFAULT 0,
+    min_stock NUMERIC(15,2) NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
 
--- ============================================
--- 6. AKTIFKAN RLS (Bebas Akses untuk Development)
--- ============================================
-ALTER TABLE pelanggan ENABLE ROW LEVEL SECURITY;
-ALTER TABLE suppliers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE produk ENABLE ROW LEVEL SECURITY;
-ALTER TABLE transaksi ENABLE ROW LEVEL SECURITY;
-ALTER TABLE transaksi_detail ENABLE ROW LEVEL SECURITY;
-ALTER TABLE pembayaran ENABLE ROW LEVEL SECURITY;
-ALTER TABLE jurnal ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.purchases (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    invoice_number TEXT UNIQUE NOT NULL,
+    supplier_id UUID REFERENCES public.suppliers(id) ON DELETE SET NULL,
+    user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    total_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    paid_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid','partial','paid')),
+    purchase_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
 
-CREATE POLICY "Allow all" ON pelanggan FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all" ON suppliers FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all" ON produk FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all" ON transaksi FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all" ON transaksi_detail FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all" ON pembayaran FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all" ON jurnal FOR ALL USING (true) WITH CHECK (true);
+CREATE TABLE public.purchase_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    purchase_id UUID NOT NULL REFERENCES public.purchases(id) ON DELETE CASCADE,
+    product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
+    quantity NUMERIC(15,2) NOT NULL,
+    unit_price NUMERIC(15,2) NOT NULL,
+    subtotal NUMERIC(15,2) NOT NULL
+);
+
+CREATE TABLE public.sales (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    invoice_number TEXT UNIQUE NOT NULL,
+    customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+    user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    total_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    paid_amount NUMERIC(15,2) NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid','partial','paid')),
+    sale_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.sale_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sale_id UUID NOT NULL REFERENCES public.sales(id) ON DELETE CASCADE,
+    product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
+    quantity NUMERIC(15,2) NOT NULL,
+    unit_price NUMERIC(15,2) NOT NULL,
+    cost_price NUMERIC(15,2) NOT NULL DEFAULT 0,
+    subtotal NUMERIC(15,2) NOT NULL
+);
+
+CREATE TABLE public.payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    reference_type TEXT NOT NULL CHECK (reference_type IN ('sale','purchase')),
+    reference_id UUID NOT NULL,
+    amount NUMERIC(15,2) NOT NULL,
+    payment_method TEXT DEFAULT 'cash',
+    payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.expenses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    expense_number TEXT UNIQUE NOT NULL,
+    account_id UUID REFERENCES public.accounts(id) ON DELETE SET NULL,
+    description TEXT NOT NULL,
+    amount NUMERIC(15,2) NOT NULL,
+    expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.journal_entries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    entry_number TEXT UNIQUE NOT NULL,
+    entry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    description TEXT NOT NULL,
+    reference_type TEXT,
+    reference_id UUID,
+    user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE public.journal_lines (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    journal_id UUID NOT NULL REFERENCES public.journal_entries(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE RESTRICT,
+    debit NUMERIC(15,2) NOT NULL DEFAULT 0,
+    credit NUMERIC(15,2) NOT NULL DEFAULT 0,
+    description TEXT
+);
+
+CREATE TABLE public.stock_mutations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('in','out','adjustment')),
+    quantity NUMERIC(15,2) NOT NULL,
+    reference_type TEXT,
+    reference_id UUID,
+    notes TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- =========================================================
+-- 3. INDEXES
+-- =========================================================
+CREATE INDEX idx_products_sku ON public.products(sku);
+CREATE INDEX idx_journal_entries_date ON public.journal_entries(entry_date);
+CREATE INDEX idx_sales_date ON public.sales(sale_date);
+CREATE INDEX idx_purchases_date ON public.purchases(purchase_date);
+CREATE INDEX idx_stock_mutations_product ON public.stock_mutations(product_id);
+CREATE INDEX idx_journal_lines_journal ON public.journal_lines(journal_id);
+CREATE INDEX idx_journal_lines_account ON public.journal_lines(account_id);
+
+-- =========================================================
+-- 4. TRIGGER: Update stock otomatis
+-- =========================================================
+CREATE OR REPLACE FUNCTION public.update_product_stock()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.type = 'in' THEN
+        UPDATE public.products SET stock = stock + NEW.quantity WHERE id = NEW.product_id;
+    ELSIF NEW.type = 'out' THEN
+        UPDATE public.products SET stock = stock - NEW.quantity WHERE id = NEW.product_id;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_update_stock
+AFTER INSERT ON public.stock_mutations
+FOR EACH ROW EXECUTE FUNCTION public.update_product_stock();
+
+-- =========================================================
+-- 5. SEED CHART OF ACCOUNTS
+-- =========================================================
+INSERT INTO public.accounts (code, name, type, normal_balance) VALUES
+('1000', 'Kas', 'asset', 'debit'),
+('1010', 'Bank', 'asset', 'debit'),
+('1100', 'Piutang Usaha', 'asset', 'debit'),
+('1200', 'Persediaan Barang Dagang', 'asset', 'debit'),
+('1300', 'Peralatan', 'asset', 'debit'),
+('1310', 'Akumulasi Penyusutan Peralatan', 'asset', 'credit'),
+('2000', 'Utang Usaha', 'liability', 'credit'),
+('2100', 'Utang Pajak', 'liability', 'credit'),
+('3000', 'Modal Pemilik', 'equity', 'credit'),
+('3100', 'Laba Ditahan', 'equity', 'credit'),
+('4000', 'Penjualan', 'revenue', 'credit'),
+('4010', 'Pendapatan Lain-lain', 'revenue', 'credit'),
+('5000', 'Harga Pokok Penjualan', 'expense', 'debit'),
+('6000', 'Beban Gaji', 'expense', 'debit'),
+('6010', 'Beban Listrik & Air', 'expense', 'debit'),
+('6020', 'Beban Sewa', 'expense', 'debit'),
+('6030', 'Beban Transportasi', 'expense', 'debit'),
+('6099', 'Beban Lain-lain', 'expense', 'debit');
+
+-- =========================================================
+-- 6. ENABLE RLS + POLICIES
+-- =========================================================
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.suppliers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.purchase_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sales ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sale_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.journal_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.journal_lines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stock_mutations ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "auth_all" ON public.users FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.accounts FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.products FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.suppliers FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.customers FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.purchases FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.purchase_items FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.sales FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.sale_items FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.payments FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.expenses FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.journal_entries FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.journal_lines FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "auth_all" ON public.stock_mutations FOR ALL TO authenticated USING (true) WITH CHECK (true);
