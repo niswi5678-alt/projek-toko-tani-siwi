@@ -17,8 +17,8 @@
    1. CONFIG & SUPABASE
    ========================================================= */
 const CONFIG = {
-    SUPABASE_URL: 'https://YOUR_PROJECT_REF.supabase.co',
-    SUPABASE_ANON_KEY: 'YOUR_SUPABASE_ANON_KEY'
+    SUPABASE_URL: 'https://jimqxohtqibkquszoknk.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_TijMAeA7R6ANpgf75bWmEQ_8VaFm_7x'
 };
 
 const ACCOUNT_CODES = {
