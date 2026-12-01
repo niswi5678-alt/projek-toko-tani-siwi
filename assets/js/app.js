@@ -1,16 +1,14 @@
 /* =========================================================
-   🌾 TOKO PERTANIAN - SINGLE FILE APP (FULL VERSION)
+   🌾 TOKO PERTANIAN - SINGLE FILE APP (ULTIMATE VERSION)
    =========================================================
-   Isi:
-   1. Config & Supabase init
-   2. Utilities (format, toast, dll)
-   3. State global
-   4. Router (showPage)
-   5. Auth (login/logout/session)
-   6. Pages: Dashboard, Products, Suppliers, Customers,
-             Purchases, Sales, Expenses, Journal, Reports
-   7. Modal generic
-   8. Accounting journal automation
+   Fitur:
+   - Auth (Login/Logout)
+   - Dashboard Interaktif
+   - Master Data (Produk, Supplier, Pelanggan)
+   - Transaksi (Penjualan, Pembelian, Pengeluaran)
+   - Pelunasan (Bayar Utang & Terima Piutang)
+   - Auto Jurnal (Double-Entry Accounting)
+   - Laporan (Neraca Saldo)
    ========================================================= */
 
 /* =========================================================
@@ -98,7 +96,6 @@ const State = {
     products: [],
     customers: [],
     suppliers: [],
-    accounts: [],
     saleItems: [],
     purchaseItems: []
 };
@@ -595,7 +592,7 @@ async function deleteMaster(table, id) {
 }
 
 /* =========================================================
-   10. PAGE: SALES (dengan auto jurnal)
+   10. PAGE: SALES (PENJUALAN & PELUNASAN PIUTANG)
    ========================================================= */
 async function renderSales() {
     const { data } = await sb.from('sales').select('*, customers(name)').order('created_at', { ascending: false }).limit(50);
@@ -620,20 +617,24 @@ async function renderSales() {
                 <table>
                     <thead><tr>
                         <th>Invoice</th><th>Tanggal</th><th>Pelanggan</th>
-                        <th class="text-right">Total</th><th class="text-right">Dibayar</th><th>Status</th>
+                        <th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th class="text-center">Aksi</th>
                     </tr></thead>
                     <tbody>
                         ${sales.length === 0
-                            ? '<tr><td colspan="6" class="text-center text-muted">Belum ada penjualan</td></tr>'
+                            ? '<tr><td colspan="7" class="text-center text-muted">Belum ada penjualan</td></tr>'
                             : sales.map(s => {
                                 const badge = s.status==='paid'?'success':s.status==='partial'?'warning':'danger';
+                                const sisa = Number(s.total_amount) - Number(s.paid_amount);
                                 return `<tr>
                                     <td><strong>${escapeHtml(s.invoice_number)}</strong></td>
                                     <td>${formatDate(s.sale_date)}</td>
                                     <td>${escapeHtml(s.customers?.name || 'Umum')}</td>
                                     <td class="text-right">${formatCurrency(s.total_amount)}</td>
-                                    <td class="text-right">${formatCurrency(s.paid_amount)}</td>
+                                    <td class="text-right text-red">${formatCurrency(sisa)}</td>
                                     <td><span class="badge badge-${badge}">${s.status}</span></td>
+                                    <td class="text-center">
+                                        ${sisa > 0 ? `<button class="btn btn-sm btn-primary" onclick="openPaymentModal('sale','${s.id}',${sisa},'${s.invoice_number}')">Terima Kas</button>` : '-'}
+                                    </td>
                                 </tr>`;
                             }).join('')
                         }
@@ -830,7 +831,7 @@ async function createSalesJournal(sale, items, paid, total) {
 }
 
 /* =========================================================
-   11. PAGE: PURCHASES (PEMBELIAN)
+   11. PAGE: PURCHASES (PEMBELIAN & PELUNASAN UTANG)
    ========================================================= */
 async function renderPurchases() {
     const { data } = await sb.from('purchases').select('*, suppliers(name)').order('created_at', { ascending: false }).limit(50);
@@ -853,20 +854,24 @@ async function renderPurchases() {
                 <table>
                     <thead><tr>
                         <th>Invoice</th><th>Tanggal</th><th>Supplier</th>
-                        <th class="text-right">Total</th><th class="text-right">Dibayar</th><th>Status</th>
+                        <th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th class="text-center">Aksi</th>
                     </tr></thead>
                     <tbody>
                         ${list.length === 0
-                            ? '<tr><td colspan="6" class="text-center text-muted">Belum ada pembelian</td></tr>'
+                            ? '<tr><td colspan="7" class="text-center text-muted">Belum ada pembelian</td></tr>'
                             : list.map(p => {
                                 const badge = p.status==='paid'?'success':p.status==='partial'?'warning':'danger';
+                                const sisa = Number(p.total_amount) - Number(p.paid_amount);
                                 return `<tr>
                                     <td><strong>${escapeHtml(p.invoice_number)}</strong></td>
                                     <td>${formatDate(p.purchase_date)}</td>
                                     <td>${escapeHtml(p.suppliers?.name || '-')}</td>
                                     <td class="text-right">${formatCurrency(p.total_amount)}</td>
-                                    <td class="text-right">${formatCurrency(p.paid_amount)}</td>
+                                    <td class="text-right text-red">${formatCurrency(sisa)}</td>
                                     <td><span class="badge badge-${badge}">${p.status}</span></td>
+                                    <td class="text-center">
+                                        ${sisa > 0 ? `<button class="btn btn-sm btn-secondary" onclick="openPaymentModal('purchase','${p.id}',${sisa},'${p.invoice_number}')">Bayar Utang</button>` : '-'}
+                                    </td>
                                 </tr>`;
                             }).join('')
                         }
@@ -1144,7 +1149,6 @@ async function openExpenseModal() {
         const { data: exp, error: e1 } = await sb.from('expenses').insert(payload).select().single();
         if (e1) throw e1;
 
-        // Auto Journal: Debit Beban, Kredit Kas
         const { data: kasAcc } = await sb.from('accounts').select('id').eq('code', ACCOUNT_CODES.KAS).single();
         
         const { data: j, error: e2 } = await sb.from('journal_entries').insert({
@@ -1284,7 +1288,83 @@ async function renderReports() {
 }
 
 /* =========================================================
-   15. BOOT APP
+   15. FUNGSI PELUNASAN (BAYAR UTANG / TERIMA PIUTANG)
+   ========================================================= */
+async function openPaymentModal(type, id, sisa, invoice) {
+    const title = type === 'sale' ? 'Terima Pembayaran Piutang' : 'Bayar Utang Supplier';
+    const label = type === 'sale' ? 'Jumlah Diterima (Rp)' : 'Jumlah Dibayar (Rp)';
+
+    openModal(title, `
+        <p class="mb-3">Invoice: <strong>${invoice}</strong><br>Sisa Tagihan: <strong class="text-red">${formatCurrency(sisa)}</strong></p>
+        <div class="form-group">
+            <label class="form-label">${label} *</label>
+            <input type="number" class="form-control" id="pay_amount" value="${sisa}" min="1" max="${sisa}" required>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Tanggal Pembayaran</label>
+            <input type="date" class="form-control" id="pay_date" value="${new Date().toISOString().split('T')[0]}" required>
+        </div>
+    `, async () => {
+        const amount = Number(document.getElementById('pay_amount').value);
+        const payDate = document.getElementById('pay_date').value;
+        
+        if(amount <= 0 || amount > sisa) throw new Error("Jumlah pembayaran tidak valid");
+
+        // 1. Simpan ke tabel payments
+        await sb.from('payments').insert({
+            reference_type: type,
+            reference_id: id,
+            amount: amount,
+            payment_date: payDate
+        });
+
+        // 2. Update paid_amount di tabel sales/purchases
+        const table = type === 'sale' ? 'sales' : 'purchases';
+        const { data: trx } = await sb.from(table).select('paid_amount, total_amount').eq('id', id).single();
+        const newPaid = Number(trx.paid_amount) + amount;
+        const status = newPaid >= Number(trx.total_amount) ? 'paid' : 'partial';
+        
+        await sb.from(table).update({ paid_amount: newPaid, status: status }).eq('id', id);
+
+        // 3. Buat Jurnal Otomatis
+        const user = getCurrentUser();
+        const { data: accounts } = await sb.from('accounts').select('id, code')
+            .in('code', [ACCOUNT_CODES.KAS, ACCOUNT_CODES.PIUTANG, ACCOUNT_CODES.UTANG]);
+        const acc = {}; accounts.forEach(a => acc[a.code] = a.id);
+
+        const { data: j } = await sb.from('journal_entries').insert({
+            entry_number: generateNumber('JU'),
+            entry_date: payDate,
+            description: `${type === 'sale' ? 'Terima Piutang' : 'Bayar Utang'} ${invoice}`,
+            reference_type: 'payment',
+            reference_id: id,
+            user_id: user.id || null
+        }).select().single();
+
+        const lines = [];
+        if (type === 'sale') {
+            // Penjualan: Debit Kas, Kredit Piutang
+            lines.push({ journal_id: j.id, account_id: acc[ACCOUNT_CODES.KAS], debit: amount, credit: 0, description: 'Kas Masuk' });
+            lines.push({ journal_id: j.id, account_id: acc[ACCOUNT_CODES.PIUTANG], debit: 0, credit: amount, description: 'Pelunasan Piutang' });
+        } else {
+            // Pembelian: Debit Utang, Kredit Kas
+            lines.push({ journal_id: j.id, account_id: acc[ACCOUNT_CODES.UTANG], debit: amount, credit: 0, description: 'Pelunasan Utang' });
+            lines.push({ journal_id: j.id, account_id: acc[ACCOUNT_CODES.KAS], debit: 0, credit: amount, description: 'Kas Keluar' });
+        }
+        
+        await sb.from('journal_lines').insert(lines);
+
+        showToast('Pembayaran berhasil dicatat', 'success');
+        closeModal();
+        
+        // Refresh halaman
+        if(type === 'sale') await renderSales();
+        else await renderPurchases();
+    }, 'Simpan Pembayaran');
+}
+
+/* =========================================================
+   16. BOOT APP
    ========================================================= */
 (async () => {
     await initApp();
